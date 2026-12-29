@@ -26,7 +26,7 @@ DST = ROOT / "topics" / "outline.html"
 # 选题名 → 已有的文章母本(命中后,该选题正文区嵌入全文)
 # 人物式选题用人物名做 key,主题式选题用主题名(「——」前)做 key
 ARTICLES = {
-    "刘姥姥": ROOT / "persons" / "liu-laolao" / "article.md",
+    "刘姥姥": ROOT / "topics" / "liu-laolao" / "article.md",
     "放贷": ROOT / "topics" / "fangdai" / "article.md",
 }
 
@@ -77,6 +77,15 @@ def parse_md(text: str) -> list[dict]:
         if s.startswith("> "):
             flush_table()
             cur["blocks"].append(("quote", s[2:]))
+            continue
+        m = re.match(r"^【(.+?)】\s*(.*)$", s)
+        if m:  # 口播稿块:【块名|支撑的论点】
+            flush_table()
+            parts = m.group(1).split("|", 1)
+            cur["blocks"].append((
+                "script",
+                (parts[0].strip(), parts[1].strip() if len(parts) > 1 else ""),
+            ))
             continue
         if not s:
             flush_table()
@@ -170,6 +179,7 @@ def render_table(tbl: dict) -> str:
 
 
 def render_blocks(items: list[tuple]) -> str:
+    items = [x for x in items if not (x[0] == "quote" and re.match(r"^(流程:|状态:)", x[1]))]
     out: list[str] = []
     i = 0
     while i < len(items):
@@ -191,15 +201,82 @@ def render_blocks(items: list[tuple]) -> str:
 
 
 def render_md(text: str) -> str:
-    """文章母本渲染:一级标题降为 h2(页面已有自己的 h1)"""
+    """文章母本渲染:一级标题降为 h2(页面已有自己的 h1);口播稿节跳过(单独渲染)"""
     out: list[str] = []
     for b in parse_md(text):
+        if b["level"] == 1:
+            out.append(f"<h2>{fmt(strip_bold(b['title']))}</h2>")
+        elif b["level"] >= 2 and b["title"].startswith("口播稿"):
+            continue
+        elif b["level"] >= 2:
+            out.append(f'<h{min(b["level"] + 1, 6)}>{fmt(strip_bold(b["title"]))}</h{min(b["level"] + 1, 6)}>')
+        if not (b["level"] >= 2 and b["title"].startswith("口播稿")):
+            out.append(render_blocks(b["blocks"]))
+    return "".join(out)
+
+
+def render_script(items: list[tuple]) -> str:
+    """口播稿节 → 章节组件:左章节列表 + 右共享内容区(观点章由前端注入)"""
+    blks: list[dict] = []
+    cur: dict | None = None
+    for kind, payload in items:
+        if kind == "script":
+            title, target = payload
+            cur = {"title": title, "target": target or "未标注", "paras": []}
+            blks.append(cur)
+        elif cur is not None and kind in ("p", "quote", "uli", "oli"):
+            cur["paras"].append(payload)
+    if not blks:
+        return ""
+    groups: list[dict] = []
+    idx: dict[str, dict] = {}
+    for b in blks:
+        g = idx.get(b["target"])
+        if g is None:
+            g = {"name": b["target"], "blks": []}
+            idx[b["target"]] = g
+            groups.append(g)
+        g["blks"].append(b)
+    btns = "".join(
+        f'<button type="button" class="chap-t" data-t="{esc(g["name"])}">{esc(g["name"])}'
+        f'<span class="cv-cnt">{sum(len(p) for b in g["blks"] for p in b["paras"])}字</span></button>'
+        for g in groups
+    )
+    panes = "".join(
+        '<div class="chap" data-t="' + esc(g["name"]) + '">'
+        + "".join(
+            f'<div class="blk"><div class="blk-t">{esc(b["title"])}</div>'
+            f'<div class="blk-b">' + "".join(f"<p>{fmt(p)}</p>" for p in b["paras"]) + "</div></div>"
+            for b in g["blks"]
+        )
+        + "</div>"
+        for g in groups
+    )
+    return f'<div class="chap-list">{btns}</div><div class="chap-pane">{panes}</div>'
+
+
+# 页面上隐藏的过程性章节(md 里保留,只是阅读页不显示)
+PROCESS_SECTIONS = (
+    "立项理由", "文章结构", "核心看点", "素材计划",
+    "争议预埋", "写作要点", "发布回填",
+)
+
+
+def render_article(text: str) -> tuple[str, str]:
+    """文章 → (中栏思路 html, 右栏口播稿 html);口播稿与过程章节不进页面"""
+    out: list[str] = []
+    script_items: list | None = None
+    for b in parse_md(text):
+        if b["level"] >= 2 and b["title"].startswith(("口播稿",) + PROCESS_SECTIONS):
+            if b["title"].startswith("口播稿"):
+                script_items = b["blocks"]
+            continue
         if b["level"] == 1:
             out.append(f"<h2>{fmt(strip_bold(b['title']))}</h2>")
         elif b["level"] >= 2:
             out.append(f'<h{min(b["level"] + 1, 6)}>{fmt(strip_bold(b["title"]))}</h{min(b["level"] + 1, 6)}>')
         out.append(render_blocks(b["blocks"]))
-    return "".join(out)
+    return "".join(out), (render_script(script_items) if script_items else "")
 
 
 # ---------------------------------------------------------------- 选题详情
@@ -225,22 +302,12 @@ SKELETON_GENERIC = [
 def placeholder_body(is_a: bool) -> str:
     sk = SKELETON_A if is_a else SKELETON_GENERIC
     lis = "".join(f"<li><b>{esc(k)}</b>——{esc(v)}</li>" for k, v in sk)
-    return (
-        '<p class="ph">正文母本未写。立项后写到 '
-        "<code>persons/&lt;slug&gt;/article.md</code>(主题式选题在 "
-        "<code>topics/&lt;slug&gt;/</code>),在 tools/outline_to_html.py 的 "
-        "ARTICLES 表里登记,重跑脚本,这里就会显示全文。</p>"
-        "<h2>参考讲稿骨架</h2><ol>" + lis + "</ol>"
-    )
+    return '<p class="ph">本期正文未写。</p><h2>参考讲稿骨架</h2><ol>' + lis + "</ol>"
 
 
-def article_body(path: Path) -> str:
-    return (
-        '<p class="src">文章母本:<code>'
-        + esc(str(path.relative_to(ROOT)))
-        + "</code>(以下为当前内容,成稿后以文件为准)</p>"
-        + render_md(path.read_text(encoding="utf-8"))
-    )
+def article_body(path: Path) -> tuple[str, str]:
+    """文章文件 → (中栏思路 html, 右栏口播稿 html)"""
+    return render_article(path.read_text(encoding="utf-8"))
 
 
 # ---------------------------------------------------------------- 主流程
@@ -258,21 +325,11 @@ def build() -> None:
         counter += 1
         return f"t{counter}"
 
-    def add(label, crumb, done, points, link, body):
+    def add(label, crumb, done, points, link, body, script=""):
         tid = new_id()
-        chips = ""
-        if done:
-            chips += f'<span class="chip done">{esc(done)}</span>'
-        pts = "".join(f"<li>{esc(p)}</li>" for p in points)
         lnk = f'<div class="link"><b>串联素材</b>:{esc(link)}</div>' if link else ""
-        head = (
-            f'<div class="crumb">{esc(crumb)}</div>'
-            f"<h1>{esc(label)}</h1>"
-            + (f'<div class="chips">{chips}</div>' if chips else "")
-            + (f'<ul class="points">{pts}</ul>' if pts else "")
-            + lnk
-        )
-        data[tid] = {"head": head, "body": body}
+        head = f"<h1>{esc(label)}</h1>" + lnk
+        data[tid] = {"head": head, "body": body, "script": script, "done": bool(done)}
         return tid
 
     # 大纲说明(总述)作为目录第一项
@@ -318,8 +375,8 @@ def build() -> None:
                 leaves = []
                 for (title, done, points, link) in topic_rows(u):
                     src = article_for(title)
-                    body = article_body(src) if src else placeholder_body(True)
-                    tid = add(title, " · ".join([gname, uname]), done, points, link, body)
+                    body, script = article_body(src) if src else (placeholder_body(True), "")
+                    tid = add(title, " · ".join([gname, uname]), done, points, link, body, script)
                     if done and default_id is None:
                         default_id = tid
                         default_sub = ui
@@ -335,8 +392,8 @@ def build() -> None:
             leaves = []
             for (title, done, points, link) in topic_rows(sec):
                 src = article_for(title)
-                body = article_body(src) if src else placeholder_body(False)
-                tid = add(title, gname, done, points, link, body)
+                body, script = article_body(src) if src else (placeholder_body(False), "")
+                tid = add(title, gname, done, points, link, body, script)
                 if done and default_id is None:
                     default_id = tid
                 leaves.append(leaf_html(tid, title))
@@ -378,7 +435,25 @@ def build() -> None:
     )
 
     n_topics = sum(g["count"] for g in groups)
-    n_done = sum(1 for v in data.values() if "已立项" in v["head"])
+
+    # 角度页签:同一人物(标题分隔符前,去掉“(二)”这类序号)有多期时,顶部互为页签
+    angle_groups: dict[str, list[tuple[str, str]]] = {}
+    for tid, v in data.items():
+        m = re.search(r"<h1>([^<]+)</h1>", v["head"])
+        if not m:
+            continue
+        title = strip_bold(m.group(1))
+        base = re.split("[:：—]", title)[0].strip()
+        key = re.sub(r"[（(][^)）]*[))]\s*$", "", base).strip()
+        label = title[len(base):].strip(" :：—-—") or title
+        angle_groups.setdefault(key, []).append((tid, label))
+    for key, members in angle_groups.items():
+        if len(members) < 2:
+            continue
+        for tid, _ in members:
+            data[tid]["tabs"] = [{"id": t, "label": lb} for t, lb in members]
+
+    n_done = sum(1 for v in data.values() if v.get("done"))
 
     page = (
         TEMPLATE
@@ -475,11 +550,16 @@ a.leaf.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
 .chip{display:inline-block;border-radius:99px;padding:1px 10px;font-size:12px;
   font-weight:600;margin:0 6px 4px 0}
 .chip.done{background:var(--badge-bg);color:var(--badge-ink)}
+.tabs{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.tab{border:1px solid var(--line);background:var(--panel);color:var(--ink);
+  border-radius:99px;padding:3px 14px;font-size:12.5px;cursor:pointer;font-family:inherit}
+.tab:hover{color:var(--accent);border-color:var(--accent)}
+.tab.active{background:var(--accent-soft);color:var(--accent);border-color:var(--accent);font-weight:600}
 ul.points{margin:12px 0 0;padding-left:1.4em;font-size:14px}
 ul.points li{margin:3px 0}
 .link{margin-top:10px;color:var(--muted);font-size:13px}
 .link b{color:var(--ink);font-weight:600}
-#d-body{padding:24px 34px 80px;max-width:820px}
+#d-body{padding:24px 34px 80px}
 #d-body h2{font-size:19px;margin:26px 0 10px}
 #d-body h3{font-size:16px;margin:20px 0 8px}
 #d-body blockquote{margin:14px 0;padding:8px 16px;border-left:3px solid var(--accent);
@@ -488,10 +568,44 @@ ul.points li{margin:3px 0}
 .ph,.src{color:var(--muted);font-size:13.5px;background:var(--panel);
   border:1px dashed var(--line);border-radius:8px;padding:10px 14px}
 .src{margin-bottom:16px}
+
+/* ---- 章节式详情:三级从属 页签→章节→文案块(竖干+分支刻线表达) ---- */
+.chap2{display:grid;grid-template-columns:260px minmax(0,1fr);gap:0 46px}
+.chap-list{display:flex;flex-direction:column;gap:8px;margin:8px 0 0 14px;
+  padding-left:12px;border-left:2px solid var(--line)}
+.chap-t{position:relative;border:1px solid var(--line);background:var(--panel);color:var(--ink);
+  border-radius:10px;padding:10px 14px;font-size:13.5px;font-weight:600;cursor:pointer;
+  font-family:inherit;text-align:left;line-height:1.5}
+.chap-t::before{content:"";position:absolute;left:-14px;top:50%;width:12px;height:2px;
+  background:var(--line)}
+.chap-t .cv-cnt{color:var(--muted);font-weight:400;font-size:11.5px;margin-left:6px}
+.chap-t:hover{color:var(--accent);border-color:var(--accent)}
+.chap-t.active{background:var(--accent-soft);color:var(--accent);border-color:var(--accent);
+  padding-right:36px}
+.chap-t.active::before{background:var(--accent);left:-16px;width:14px}
+.chap-t.active::after{content:"▸";position:absolute;right:14px;color:var(--accent)}
+.chap-pane{min-width:0;margin-left:6px;padding-left:26px;border-left:2px dashed var(--line)}
+.chap-here{display:inline-block;border-radius:99px;background:var(--accent-soft);
+  color:var(--accent);padding:2px 12px;font-size:12px;font-weight:600;margin-bottom:16px}
+.chap-here::before{content:"↳ "}
+.chap{display:none}
+.chap.active{display:block}
+.blk{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:10px;
+  padding:12px 16px;margin:0 0 12px 14px}
+.blk::before{content:"";position:absolute;left:-14px;top:18px;width:12px;height:2px;
+  background:var(--accent-soft)}
+.blk-t{font-weight:600;font-size:13.5px;margin-bottom:6px}
+.blk-b{font-size:14px}
+.blk-b p{margin:6px 0}
 @media (max-width:880px){
   .app{flex-direction:column}
   #sidebar{width:auto;max-height:45vh;border-right:none;border-bottom:1px solid var(--line)}
   #d-top,#d-body{padding-left:18px;padding-right:18px}
+  .detail2{grid-template-columns:1fr;gap:0}
+  .chap2{grid-template-columns:1fr;gap:16px}
+  .chap-list{flex-direction:row;flex-wrap:wrap}
+  .rail{display:none}
+  .wires{display:none}
 }
 </style>
 </head>
@@ -528,9 +642,52 @@ function select(a){
   const e = DATA[a.dataset.id];
   if (!e) return;
   dTop.innerHTML = e.head;
-  dBody.innerHTML = e.body;
+  if (e.tabs && e.tabs.length > 1){
+    const bar = document.createElement('div');
+    bar.className = 'tabs';
+    e.tabs.forEach(tb => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'tab' + (tb.id === a.dataset.id ? ' active' : '');
+      b.textContent = tb.label;
+      b.dataset.go = tb.id;
+      bar.appendChild(b);
+    });
+    dTop.appendChild(bar);
+  }
+  if (e.script){
+    dBody.innerHTML = '<div class="chap2">' + e.script + '</div>';
+    const pane = dBody.querySelector('.chap-pane');
+    const view = document.createElement('div');
+    view.className = 'chap';
+    view.dataset.t = '__view__';
+    view.innerHTML = e.body;
+    pane.prepend(view);
+    const list = dBody.querySelector('.chap-list');
+    const vb = document.createElement('button');
+    vb.type = 'button';
+    vb.className = 'chap-t';
+    vb.dataset.t = '__view__';
+    vb.textContent = '观点';
+    list.prepend(vb);
+    const here = document.createElement('div');
+    here.className = 'chap-here';
+    pane.insertBefore(here, pane.firstChild);
+    pickChapter('__view__');
+  } else {
+    dBody.innerHTML = e.body;
+  }
   detail.scrollTop = 0;
   dTop.scrollTop = 0;
+}
+
+function pickChapter(t){
+  dBody.querySelectorAll('.chap-t').forEach(b =>
+    b.classList.toggle('active', b.dataset.t === t));
+  dBody.querySelectorAll('.chap').forEach(c =>
+    c.classList.toggle('active', c.dataset.t === t));
+  const here = dBody.querySelector('.chap-here');
+  if (here) here.textContent = (t === '__view__' ? '观点' : t);
 }
 
 document.getElementById('tree').addEventListener('click', ev => {
@@ -543,6 +700,18 @@ document.getElementById('tree').addEventListener('click', ev => {
       const open = body.classList.toggle('open');
       chev.classList.toggle('open', open);
     }
+  }
+});
+
+dBody.addEventListener('click', ev => {
+  const t = ev.target.closest('.chap-t');
+  if (t){ pickChapter(t.dataset.t); }
+});
+
+dTop.addEventListener('click', ev => {
+  const tab = ev.target.closest('.tab');
+  if (tab){
+    select(document.querySelector('.leaf[data-id="' + tab.dataset.go + '"]'));
   }
 });
 
