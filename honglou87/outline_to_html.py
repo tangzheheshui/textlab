@@ -20,14 +20,14 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "topics" / "outline.md"
-DST = ROOT / "topics" / "outline.html"
+SRC = ROOT / "honglou87" / "topics" / "outline.md"
+DST = ROOT / "honglou87" / "topics" / "outline.html"
 
 # 选题名 → 已有的文章母本(命中后,该选题正文区嵌入全文)
 # 人物式选题用人物名做 key,主题式选题用主题名(「——」前)做 key
 ARTICLES = {
-    "刘姥姥": ROOT / "topics" / "liu-laolao" / "article.md",
-    "放贷": ROOT / "topics" / "fangdai" / "article.md",
+    "刘姥姥": ROOT / "honglou87" / "topics" / "liu-laolao" / "article.md",
+    "放贷": ROOT / "honglou87" / "topics" / "fangdai" / "article.md",
 }
 
 

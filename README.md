@@ -6,19 +6,18 @@ textlab——文本解读内容工作室。红楼梦 87 版人物解读是第一
 
 ## 目录
 
-**一期一文件夹**:每期的全部产出(立项书/档案/文章/脚本)都住在 `topics/<slug>/` 一个文件夹里,不分两棵树。
+**一期一文件夹,一系列一目录**:每期的全部产出都住在 `honglou87/topics/<slug>/` 一个文件夹里;每个系列自成一体,互不依赖。
 
 ```
-topics/            选题库 + 各期产出
-  outline.md       选题大纲总表 = 全量候选池(8 系列,130 期)— 唯一源
-  outline.html     大纲+文章的浏览页(阅读入口),由脚本生成,别手改
-  <slug>/          一期一文件夹:只有 article.md(立项理由/档案/文章/素材计划/回填,全在一页)
-published/         已发布台账与复盘(待建)
-tools/             不常看的都住这:cut.py 切片 / outline_to_html.py 生成浏览页 / _template.md 立项模板 / index/ 台账(clips.csv、persons.csv)
-assets/            封面等本地素材 — 不进 git
+honglou87/          红楼 87 系列(第一个系列)
+  topics/          选题池 outline.md(130期候选)+ 阅读页 outline.html + 各期 <slug>/article.md
+  cut.py / config.json / index/   切片脚本、源片配置、素材台账
+kongyiji/           课文解读系列(试点:AI图片+语音合成视频,方案见其 README)
+tools/              跨系列通用:_template.md 立项模板 + 将来的 ktv/make_video 等
+assets/             封面等本地素材 — 不进 git
 ```
 
-**阅读入口是 outline.html**:改完任何 md 后跑 `python tools/outline_to_html.py` 刷新它,大纲和各期文章都在里面看;已立项期的文章全文会自动嵌入浏览页。
+**红楼阅读入口是 honglou87/topics/outline.html**:改完任何 md 后跑 `python honglou87/outline_to_html.py` 刷新它;已立项期的文章与口播稿自动嵌入浏览页。
 
 slug 约定:人物式选题用人物同名 slug(如 `liu-laolao`);主题式选题用主题拼音(如 `fangdai`)。
 
@@ -35,7 +34,7 @@ slug 约定:人物式选题用人物同名 slug(如 `liu-laolao`);主题式选�
 
 ### 核心工序(投入主要精力,决定生死)
 
-0. **立项** `topics/<slug>/article.md`:从 `topics/outline.md` 候选池里选中,复制 `tools/_template.md` 建一期唯一文件,填头部(一句话观点/立项理由)。观点立得住才立项;选题是漏斗最宽的一层,130 期候选池里挑哪期先做,本身就是判断
+0. **立项** `topics/<slug>/article.md`:从 `honglou87/topics/outline.md` 候选池里选中,复制 `tools/_template.md` 建一期唯一文件,填头部(一句话观点/立项理由)。观点立得住才立项;选题是漏斗最宽的一层,130 期候选池里挑哪期先做,本身就是判断
 1. **档案+文章成稿**(同一文件里往下写):先填档案节(出场索引、看点),论点过观点闸门定稿,正文写完。**一期做到正文成稿,进度就算完成大半**;切片没切、视频没剪,都不算欠账
 
 **观点闸门**(论点定稿前过一遍,过不了的退回候选池或改写):
@@ -50,11 +49,11 @@ slug 约定:人物式选题用人物同名 slug(如 `liu-laolao`);主题式选�
 
 3. **对照视频核实集数/时间码**,逐段切片:
    ```bash
-   python tools/cut.py --ep 3 --start 00:12:30 --end 00:14:05 \
+   python honglou87/cut.py --ep 3 --start 00:12:30 --end 00:14:05 \
        --name "刘姥姥一进门前问门房" --persons "刘姥姥" \
        --quote "太爷们纳福" --tags "卑微,喜剧"
    ```
-   片段落盘 `D:\hlm\clips\` 并自动登记 `tools/index/clips.csv`(CL-#### 编号)。
+   片段落盘 `D:\hlm\clips\` 并自动登记 `index/clips.csv`(CL-#### 编号)。
    快速验证用 `--dry-run`;不转码秒切用 `--copy`。
 4. **写视频脚本** `topics/<slug>/script-v1.md`(解说词=文章口语化,引用片段 id):
    冷开场(争议钩子)→ 人物弧线 → 2-3 个关键场景逐段拆解 → 关系网展开 → 主题升华
@@ -79,8 +78,8 @@ slug 约定:人物式选题用人物同名 slug(如 `liu-laolao`);主题式选�
 
 | 期 | 选题 | 状态 | 期文件 |
 |---|---|---|---|
-| 01 | 刘姥姥 | 制作(骨架已建,论点待定稿) | [liu-laolao/article.md](topics/liu-laolao/article.md) |
-| 02 | 放贷(凤姐的灰色收入) | 制作(观点文章已成稿,87版切片待核实) | [fangdai/article.md](topics/fangdai/article.md) |
+| 01 | 刘姥姥 | 制作(骨架已建,论点待定稿) | [liu-laolao/article.md](honglou87/topics/liu-laolao/article.md) |
+| 02 | 放贷(凤姐的灰色收入) | 制作(观点文章已成稿,87版切片待核实) | [fangdai/article.md](honglou87/topics/fangdai/article.md) |
 
 ## 发布注意
 

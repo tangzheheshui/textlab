@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""从整集源片切片段,并自动登记进素材索引 tools/index/clips.csv。
+"""从整集源片切片段,并自动登记进素材索引 index/clips.csv。
 
 用法示例:
   python tools/cut.py --ep 3 --start 00:12:30 --end 00:14:05 \
@@ -17,7 +17,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent
 CONFIG = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
 
 CLIPS_HEADER = [

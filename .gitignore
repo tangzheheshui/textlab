@@ -1,7 +1,5 @@
-# 素材与生成物一律不进 git,git 只管文本
-assets/
-*.mkv
-*.mp4
-*.wav
-*.srt
-tools/__pycache__/
+.DS_Store
+.claude/
+Thumbs.db
+kongyiji/images/
+kongyiji/audio/

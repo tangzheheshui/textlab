@@ -25,7 +25,7 @@
 - **关系网**:
 - **核心看点**:
 
-## 素材计划(集数/时间码待核实,核实即用 tools/cut.py 切片登记)
+## 素材计划(集数/时间码待核实,核实即用 honglou87/cut.py 切片登记)
 
 | 片段 | 集 | 回目 | 时间码 | 用途 | 片段id |
 |---|---|---|---|---|---|
@@ -52,4 +52,4 @@
 
 - 视频:
 - 数据复盘:
-- 台账:tools/index/persons.csv、tools/index/clips.csv
+- 台账:系列目录下 index/persons.csv、index/clips.csv
